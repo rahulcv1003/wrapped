@@ -475,8 +475,8 @@
     /* For people with only a few shared tasks: one of theirs, among three that weren't. */
     only: function (p) {
       if (p.tasks.length >= SHY) return null;
-      var ours = p.together.slice().sort(function (a, b) { return b.task.done - a.task.done || b.task.crowd - a.task.crowd; })[0];
-      var others = S.tasks.filter(function (t) { return !has(t, p.id) && t.done; });
+      var ours = p.together.slice().sort(function (a, b) { return (a.task.standing ? 1 : 0) - (b.task.standing ? 1 : 0) || b.task.crowd - a.task.crowd; })[0];
+      var others = S.tasks.filter(function (t) { return !has(t, p.id); });
       return {
         values: { month: monthOf(ours) },
         options: shuffle([ours.task].concat(shuffle(others, p.id).slice(0, 3)), p.id + 'only').map(function (t) {
