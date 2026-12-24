@@ -278,3 +278,7 @@ dialog .list { padding: 0 var(--margin); }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
+@media (min-width: 900px) and (max-height: 760px) {
+  .links { grid-template-columns: repeat(8, 4.75rem); }
+  .touch { gap: var(--space-2); }
+}
