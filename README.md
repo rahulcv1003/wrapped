@@ -1,0 +1,14 @@
+# Wrapped
+
+A look back at our year together: https://rahulcv1003.github.io/wrapped/
+
+| To change | Edit |
+|---|---|
+| Any wording, the order of screens, the last screen and its links | `content/copy.js` |
+| Who is in it, or how a name is written | `data/cast.js` |
+| Colours, sizes and speed | `assets/tokens.css` |
+| The music | `assets/music.mp3` |
+
+`assets/stats.js` works out the numbers and `assets/app.js` draws the screens. The link updates a minute or two after each change.
+
+The font is Anek Latin (SIL Open Font License, in `assets/fonts`).
