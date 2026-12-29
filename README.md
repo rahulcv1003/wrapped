@@ -4,6 +4,7 @@ A look back at our year together: https://rahulcv1003.github.io/wrapped/
 
 | To change | Edit |
 |---|---|
+| One person’s questions, or a personal note to them | `content/copy.js`, under `people` |
 | Any wording, the order of screens, the last screen and its links | `content/copy.js` |
 | Who is in it, or how a name is written | `data/cast.js` |
 | Colours, sizes and speed | `assets/tokens.css` |

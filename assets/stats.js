@@ -83,6 +83,7 @@
       tasks: together.map(function (x) { return x.task; }),
       together: together,
       first: together[0],
+      activeMonths: unique(months).length,   /* months with something on together */
       done: mine.filter(function (t) { return t.done; }).length,
       firstMonth: Math.min.apply(null, months),
       lastMonth: Math.max.apply(null, months)

@@ -10,6 +10,8 @@
   var S = window.WrappedStats.compute(window.WRAPPED_DATA, window.WRAPPED_DECISIONS, window.WRAPPED_CAST);
   var DAY = 864e5;
   var FEW = 6;             /* up to this many shared tasks, a person sees every one as its own row */
+  var DULL = /\b(fix|fixes|bug|bugs|issue|issues|error|failure|script)\b/i; /* the year in short leaves these out where it can */
+  var SHORT = /^(po|tc|bom|ltv|dpr|nbfc|qb|won|crm|fep|sm|smh|api|pan|ql|jsm|cron|msme|dcr|pc|le|tfr|nss|ocr|cc)$/; /* words written in capitals */
   var SHY = 10;            /* below this many shared tasks, no screen says the number */
   var LABEL = 0.25;        /* desktop: share of the width that row labels take, left of the picture */
   var people = {};
@@ -425,8 +427,7 @@
 
   var QUESTIONS = {
     count: function (p) {
-      /* Developers have just seen their number in the ranking. */
-      return p.role !== 'dev' && p.tasks.length >= SHY && {
+      return p.tasks.length >= SHY && {
         values: { tasks: p.tasks.length, monthRange: monthRange(p) },
         options: numberOptions(p.tasks.length, p.id + 'count', tasks),
         layout: everything(function (t) { return has(t, p.id); }, p)
@@ -441,17 +442,6 @@
           return { label: x.task.title, right: x === p.first, detail: monthOf(x) };
         }),
         layout: oursOnly(p, function (x) { return x === p.first; })
-      };
-    },
-    partner: function (p) {
-      var list = (p.role === 'dev' ? S.team : S.devs).map(function (q) {
-        return { who: q, n: p.tasks.filter(function (t) { return has(t, q.id); }).length };
-      }).filter(function (q) { return q.n; }).sort(function (a, b) { return b.n - a.n; });
-      if (p.tasks.length < SHY || list.length < 3 || list[0].n < 3 || list[0].n === list[1].n) return null;
-      return {
-        values: { partner: list[0].who.name, partnerTasks: list[0].n },
-        options: shuffle(list.slice(0, 4), p.id + 'partner').map(function (q) { return { label: q.who.name, right: q === list[0] }; }),
-        layout: oursOnly(p, function (x) { return has(x.task, list[0].who.id); }, p.role === 'dev' ? null : list[0].who)
       };
     },
     month: function (p) {
@@ -472,60 +462,23 @@
         layout: oursOnly(p, function (x) { return x.task.theme === list[0].name; })
       };
     },
-    /* For people with only a few shared tasks: one of theirs, among three that weren't. */
-    only: function (p) {
-      if (p.tasks.length >= SHY) return null;
-      var ours = p.together.slice().sort(function (a, b) { return (a.task.standing ? 1 : 0) - (b.task.standing ? 1 : 0) || b.task.crowd - a.task.crowd; })[0];
-      var others = S.tasks.filter(function (t) { return !has(t, p.id); });
-      return {
-        values: { month: monthOf(ours) },
-        options: shuffle([ours.task].concat(shuffle(others, p.id).slice(0, 3)), p.id + 'only').map(function (t) {
-          return { label: t.title, right: t === ours.task };
-        }),
-        layout: everything(function (t) { return t.theme === ours.task.theme; })
-      };
-    },
-    topDev: function () {
-      var top = S.devs[0];
-      if (S.devs[1].tasks.length === top.tasks.length) return null;
-      return {
-        values: { topDev: top.name, topDevTasks: top.tasks.length },
-        options: shuffle(S.devs.slice(0, 4), 'topDev').map(function (d) { return { label: d.name, right: d === top }; }),
-        layout: everything(function (t) { return has(t, top.id); }, top)
-      };
-    },
-    duo: function () {
-      var all = [];
-      S.people.forEach(function (a, i) {
-        S.people.slice(i + 1).forEach(function (b) { all.push({ a: a, b: b, n: a.tasks.filter(function (t) { return has(t, b.id); }).length }); });
-      });
-      all.sort(function (x, y) { return y.n - x.n; });
-      var top = all[0];
-      if (top.n === all[1].n) return null;
-      function pair(x) { return [x.a.name, x.b.name].sort().join(' ' + SAY.and + ' '); }
-      return {
-        values: { duo: pair(top), duoTasks: top.n },
-        options: shuffle(all.slice(0, 4), 'duo').map(function (x) { return { label: pair(x), right: x === top }; }),
-        layout: everything(function (t) { return has(t, top.a.id) && has(t, top.b.id); })
-      };
-    },
-    genre: function () {
-      var top = S.themes[0];
-      if (S.themes[1].tasks.length === top.tasks.length) return null;
-      return {
-        values: { genre: top.name },
-        options: shuffle(S.themes.slice(0, 4), 'genre').map(function (g) { return { label: g.name, right: g === top }; }),
-        layout: everything(function (t) { return t.theme === top.name; })
+    /* Months with something going on together. */
+    months: function (p) {
+      var n = p.activeMonths, from = n > 10 ? n - 6 : n - 4;
+      return p.tasks.length >= SHY && n > 5 && {
+        values: { activeMonths: n },
+        options: [0, 2, 4, 6].map(function (k) { return { label: String(from + k), right: from + k === n }; }),
+        layout: oursOnly(p)
       };
     },
     /* A question typed out in full in copy.js, about one task. */
     fixed: function (p, c) {
-      var t = S.tasks.filter(function (o) { return o.id === c.task; })[0];
+      var t = S.tasks.filter(function (o) { return o.ids.indexOf(c.task) >= 0; })[0];
       if (!t) { console.warn('copy.js: unknown task id ' + c.task); return null; }
       return {
         values: {},
         options: c.options.map(function (label) { return { label: label, right: label === c.right }; }),
-        layout: everything(function (o) { return o === t; })
+        layout: p && p.tasks.length >= SHY ? oursOnly(p, function (x) { return x.task === t; }) : everything(function (o) { return o === t; })
       };
     },
     peak: function () {
@@ -549,16 +502,8 @@
   /* Their place in the band: the area where they were on an unusually large part of the work, not just the biggest one. */
   function roleOf(p) {
     var g = themesOf(p).filter(function (g) { return g.n / p.tasks.length >= 0.12; }).sort(function (a, b) { return b.share - a.share; })[0];
-    return Object.assign({ theme: g.name }, COPY.band[g.name]);
+    return Object.assign({ theme: g.name, n: g.n, all: S.themes.filter(function (o) { return o.name === g.name; })[0].tasks.length }, COPY.band[g.name]);
   }
-  /* The person from the other team who was there most often, if one stands out. */
-  function mateOf(p) {
-    var list = S.people.filter(function (q) { return q.role !== p.role; }).map(function (q) {
-      return { name: q.name, n: p.tasks.filter(function (t) { return has(t, q.id); }).length };
-    }).sort(function (a, b) { return b.n - a.n; });
-    return list[0].n && list[0].n !== list[1].n ? list[0].name : null;
-  }
-
   /* ================= Screens =================
      A screen is { id, ground, build(section), layout(box), readable }.
      To add one: add its words to copy.js and an entry here with the same id. */
@@ -570,7 +515,7 @@
       id: c.id, quiz: q, axis: !!q.monthly,
       build: function (s) {
         var ol = el('ol', null, 'options'), said = el('p', null, 'verdict');
-        setWords(s, fill(c.askDev ? (p.role === 'dev' ? c.askDev : c.askFreyr) : c.ask, values));
+        setWords(s, fill(c.ask, values));
         said.setAttribute('aria-live', 'polite');
         q.options.forEach(function (o, i) {
           var li = el('li'), b = button(null, function () { answer(c.id, i); });
@@ -581,7 +526,7 @@
         s.querySelector('.words').after(ol, said);
         if (q.monthly) s.querySelector('.plot').append(monthCounts(q.monthly));
       },
-      layout: function (box) { return answers[c.id] == null ? (p ? oursOnly(p, none) : everything(none))(box) : q.layout(box); },
+      layout: function (box) { return answers[c.id] == null ? (p && p.tasks.length >= SHY ? oursOnly(p, none) : everything(none))(box) : q.layout(box); },
       /* Marks the options and says the answer. Also used when someone comes back to a question. */
       reveal: function (s) {
         var picked = answers[c.id];
@@ -605,16 +550,8 @@
     hello: function (c, p) {
       return {
         id: c.id, name: true,
-        build: function (s) { setWords(s, p.name, p === S.devs[0] ? c.topDev : c.body, 'name'); },
+        build: function (s) { setWords(s, p.name, p.tasks.length < SHY ? c.body : c.body + ' ' + c.balls, 'name'); },
         layout: p.tasks.length < SHY ? everything() : oursOnly(p)
-      };
-    },
-    /* Skipped for people who had the month question, which shows the same picture. */
-    year: function (c, p) {
-      return p.tasks.length >= SHY && !QUESTIONS.month(p) && {
-        id: c.id, axis: true,
-        build: function (s) { setWords(s, c.headline, c.body); s.querySelector('.plot').append(monthCounts(p.byMonth)); },
-        layout: monthStacks(p.byMonth, colourFor(p), true)
       };
     },
     busiest: function (c, p) {
@@ -623,17 +560,6 @@
         id: c.id, readable: true,
         build: function (s) { setWords(s, fill(c.headline, { busyTasks: n }), fill(c.body, { busyWeek: weekName(w) })); },
         layout: oursOnly(p, function (x) { return x.weeks.indexOf(w) >= 0; })
-      };
-    },
-    /* Everyone else who was on our tasks. */
-    circle: function (c, p) {
-      var list = S.people.map(function (q) {
-        return { label: q.name, count: q === p ? 0 : p.tasks.filter(function (t) { return has(t, q.id); }).length, colour: palette[q.id] || (q.role === 'dev' ? '--ball-own' : '--ball-team') };
-      }).filter(function (q) { return q.count; });
-      return list.length > 0 && {
-        id: c.id,
-        build: function (s) { setWords(s, c.headline, fill(c.body, { others: join(list.map(function (q) { return q.label; })) }), null); },
-        layout: bubbles(list)
       };
     },
     genres: function (c, p) {
@@ -647,15 +573,46 @@
         layout: rowsOfBalls(shown.map(function (g) { return { tasks: g.tasks, colour: colourFor(p) }; }))
       };
     },
-    ends: function (c, p) {
-      var pair = [p.together[0], p.together[p.together.length - 1]];
-      return p.tasks.length > FEW && {
+    /* The words in the titles of our work. */
+    words: function (c, p) {
+      var seen = {}, skip = c.skip.split(' ');
+      p.tasks.forEach(function (t) {
+        var once = {};
+        (t.title.match(/[A-Za-z]{2,}/g) || []).forEach(function (w) {
+          var key = w.toLowerCase().replace(/(ies)$/, 'y').replace(/xes$/, 'x').replace(/([^s])s$/, '$1');
+          if (skip.indexOf(key) >= 0 || once[key]) return;
+          once[key] = true; seen[key] = (seen[key] || 0) + 1;
+        });
+      });
+      var list = Object.keys(seen).filter(function (w) { return seen[w] > 1; }).sort(function (a, b) { return seen[b] - seen[a]; }).slice(0, 12);
+      return list.length > 6 && {
         id: c.id,
+        build: function (s) { setWords(s, c.headline, c.body); setSpoken(s, list); },
+        layout: bubbles(list.map(function (w, i) { return { label: SHORT.test(w) ? w.toUpperCase() : w, count: seen[w], colour: '--ball-' + (i % 5 + 1) }; }))
+      };
+    },
+    /* From each month, the thing the most people were on. */
+    timeline: function (c, p) {
+      function dull(t) { return (DULL.test(t.title) ? 2 : 0) + (t.title.length > 34 ? 1 : 0); }
+      var list = p.byMonth.map(function (g, m) {
+        var t = g.filter(function (t) { return !t.standing; }).sort(function (a, b) { return dull(a) - dull(b) || b.crowd - a.crowd || a.title.length - b.title.length; })[0];
+        return t && { task: t, month: m };
+      }).filter(Boolean);
+      return p.tasks.length > FEW && list.length > 3 && {
+        id: c.id,
+        build: function (s) { setWords(s, c.headline, c.body); setGrid(s, list.map(function (x) { return { label: x.task.title, text: SAY.months[x.month] }; })); },
+        layout: gridBalls(list.map(function (x) { return { task: x.task, colour: colourFor(p) }; }))
+      };
+    },
+    /* The top five with their numbers, for the people in it. */
+    devs: function (c, p) {
+      return S.topDevs.indexOf(p) >= 0 && {
+        id: c.id, readable: true,
         build: function (s) {
-          setWords(s, c.headline, c.body);
-          setRows(s, pair.map(function (x, i) { return { label: x.task.title, text: fill(i ? c.last : c.first, { month: monthOf(x) }) }; }), 'is-big');
+          setWords(s, p === S.topDevs[0] ? c.topDev : c.headline, c.body);
+          setLabels(s, S.topDevs.map(function (d) { return { name: d.name, count: d.tasks.length }; }), 'labels-ranking');
         },
-        layout: ballRows(pair.map(function (x) { return { task: x.task, size: 1, colour: colourFor(p) }; }))
+        layout: rowsOfBalls(S.topDevs.map(function (d) { return { id: d.id, tasks: d.tasks, colour: palette[d.id] }; }))
       };
     },
     /* For people with only a few shared tasks: every one of them by name. */
@@ -670,11 +627,11 @@
       };
     },
     band: function (c, p) {
-      var role = roleOf(p);
+      var role = roleOf(p), share = role.n >= 5 && fill(c.share, { roleTasks: role.n, allTasks: role.all });
       return {
         id: c.id, name: true,
         build: function (s) {
-          setWords(s, fill(c.headline, { role: role.role }), role.why, 'name');
+          setWords(s, fill(c.headline, { role: role.role }), share || role.why, 'name');
           s.querySelector('.words').prepend(el('p', c.above, 'lead'));
         },
         layout: p.tasks.length < SHY ? everything(function (t) { return t.theme === role.theme; }) : oursOnly(p, function (x) { return x.task.theme === role.theme; })
@@ -725,12 +682,11 @@
     on.font = '640 100px "Anek Latin"';
     size = Math.min(size, (W - 2 * M) / on.measureText(p.name).width * 100);
     put(p.name, size, M - size * 0.03, 150 + size * 0.86, '--ink');
-    var genre = themesOf(p), month = p.byMonth.map(function (g) { return g.length; }), top = most(month), mate = mateOf(p);
+    var genre = themesOf(p), month = p.byMonth.map(function (g) { return g.length; }), top = most(month);
     facts.push([c.band, role.role]);
     if (n >= SHY) facts.push([c.together, tasks(n)]);
     if (n >= SHY && genre[0].n !== genre[1].n) facts.push([c.genre, genre[0].name]);
     if (n >= SHY && month.indexOf(top) === month.lastIndexOf(top)) facts.push([c.month, SAY.months[month.indexOf(top)]]);
-    if (n >= SHY && mate) facts.push([c.mate, mate]);
     if (n < SHY) facts.push([c.since, monthRange(p)]);
     var line = 84, foot = 1350 - 70 - (facts.length - 1) * line, box = { x: M, y: 190 + size, w: W - 2 * M };
     box.h = foot - 84 - box.y;
@@ -755,13 +711,6 @@
     legend: function (c) {
       return { id: c.id, build: function (s) { setWords(s, c.headline, c.body); }, layout: everything() };
     },
-    cast: function (c) {
-      return {
-        id: c.id,
-        build: function (s) { setWords(s, c.headline, c.body); setSpoken(s, S.people.map(nameOf)); },
-        layout: bubbles(S.people.map(function (p) { return { label: p.name, count: p.tasks.length, colour: palette[p.id] || (p.role === 'dev' ? '--ball-own' : '--ball-team') }; }))
-      };
-    },
     /* One thing from each month, picked by hand in copy.js. */
     hits: function (c) {
       var list = c.picks.map(function (h) {
@@ -773,79 +722,6 @@
         id: c.id,
         build: function (s) { setWords(s, c.headline, c.body); setGrid(s, list.map(function (h) { return { label: h.say, text: SAY.months[h.task.month] }; })); },
         layout: gridBalls(list.map(function (h) { return { task: h.task }; }))
-      };
-    },
-    /* The words our task titles used most. */
-    words: function (c) {
-      var seen = {}, skip = c.skip.split(' ');
-      S.tasks.forEach(function (t) {
-        var once = {};
-        (t.title.match(/[A-Za-z]{2,}/g) || []).forEach(function (w) {
-          var key = w.toLowerCase().replace(/(ies)$/, 'y').replace(/xes$/, 'x').replace(/([^s])s$/, '$1');
-          if (skip.indexOf(key) >= 0 || once[key]) return;
-          once[key] = true; seen[key] = (seen[key] || 0) + 1;
-        });
-      });
-      var list = Object.keys(seen).sort(function (a, b) { return seen[b] - seen[a]; }).slice(0, 16);
-      return {
-        id: c.id,
-        build: function (s) { setWords(s, c.headline, c.body); setSpoken(s, list); },
-        layout: bubbles(list.map(function (w, i) { return { label: w.length < 4 && /^(po|tc|bom|ltv|dpr|nbfc|qb|won)$/.test(w) ? w.toUpperCase() : w, count: seen[w], colour: '--ball-' + (i % 5 + 1) }; }))
-      };
-    },
-    guests: function (c) {
-      return {
-        id: c.id,
-        build: function (s) { setWords(s, c.headline, c.body); setSpoken(s, c.names); },
-        layout: bubbles(c.names.map(function (w, i) { return { label: w, count: 1, colour: '--ball-' + (i % 5 + 1) }; }))
-      };
-    },
-    /* The top five with their numbers. Anyone after that is credited by name, without one. */
-    devs: function (c) {
-      var after = S.devs.slice(S.topDevs.length);
-      return {
-        id: c.id, readable: true, rest: after.length ? fill(c.featuring, { others: join(after.map(function (d) { return d.name + (c.credit[d.id] ? ' ' + c.credit[d.id] : ''); })) }) : '',
-        build: function (s) {
-          setWords(s, c.headline, c.body);
-          setLabels(s, S.topDevs.map(function (d) { return { name: d.name, count: d.tasks.length }; }), 'labels-ranking');
-        },
-        layout: rowsOfBalls(S.topDevs.map(function (d) { return { id: d.id, tasks: d.tasks, colour: palette[d.id] }; }))
-      };
-    },
-    /* The developer with the most new tasks in each month. */
-    leaders: function (c) {
-      var list = S.months.map(function (g, m) {
-        var n = S.devs.map(function (d) { return g.filter(function (t) { return has(t, d.id); }).length; }), top = most(n);
-        return { m: m, devs: S.devs.filter(function (d, i) { return top && n[i] === top; }) };
-      }).filter(function (x) { return x.devs.length; });
-      return {
-        id: c.id,
-        build: function (s) {
-          setWords(s, c.headline, c.body);
-          setGrid(s, list.map(function (x) { return { label: join(x.devs.map(nameOf)), text: SAY.months[x.m] }; }));
-        },
-        layout: gridBalls(list.map(function (x) { return { task: { id: '~m' + x.m, people: [], start: x.m }, colour: palette[x.devs[0].id] }; }))
-      };
-    },
-    themes: function (c) {
-      return {
-        id: c.id, readable: true,
-        build: function (s) {
-          setWords(s, c.headline, c.body);
-          setLabels(s, S.themes.slice(0, 5).map(function (g) { return { name: g.name, count: g.tasks.length }; }), 'labels-themes');
-        },
-        layout: rowsOfBalls(S.themes.slice(0, 5))
-      };
-    },
-    /* Everyone on the home team, with the area that was most theirs. */
-    team: function (c) {
-      return S.team.length > 0 && {
-        id: c.id,
-        build: function (s) {
-          setWords(s, c.headline, c.body);
-          setGrid(s, S.team.map(function (p) { return { label: p.name, text: roleOf(p).theme }; }), 'is-names');
-        },
-        layout: gridBalls(S.team.map(function (p, i) { return { task: { id: '~t' + p.id, people: [], start: i }, colour: '--ball-team' }; }))
       };
     }
   };
@@ -893,12 +769,12 @@
   }
 
   function closingScreen(p) {
-    var c = COPY.closing;
+    var c = COPY.closing, note = p && COPY.people[p.id] && COPY.people[p.id].note;
     return {
       id: 'closing', ground: 'own',
       build: function (s) {
         var ul = el('ul', null, 'links'), all;
-        setWords(s, c.headline, c.body + (p ? ' ' + fill(c.you, { name: p.name }) : ''));
+        setWords(s, c.headline, note || c.body + (p ? ' ' + fill(c.you, { name: p.name }) : ''));
         c.links.forEach(function (l, i) {
           var li = el('li');
           li.append(link(l.label, l.url));
@@ -922,19 +798,25 @@
 
   /* Everything one person will see, in order. Before a name is given, it stops at the name. */
   function flowFor(who) {
-    var list = [], p = people[who];
-    function add(copy, makers) {
-      copy.forEach(function (c) {
-        if (!c.on) return;
-        var isQuiz = c.quiz || makers === QUESTIONS;
-        if (!(isQuiz ? c.task || QUESTIONS[c.id] : makers[c.id])) return console.warn('copy.js: there is no screen called "' + c.id + '"');
-        var made = isQuiz ? quizScreen(c, makers === EVERYONE ? null : p) : makers[c.id](c, p);
-        if (made) { made.ground = makers === EVERYONE ? 'shared' : 'own'; list.push(made); }
-      });
+    var list = [], p = people[who], own = p && COPY.people[p.id] ? COPY.people[p.id].questions.slice() : [], asked = 0;
+    function put(screen, ground) { if (screen) { screen.ground = ground; list.push(screen); } }
+    function add(c, makers, ground) {
+      if (!c.on) return;
+      if (c.id === 'own') return own.splice(0, c.take).forEach(function (q) { put(quizScreen(Object.assign({ id: 'own' + (++asked) }, q), p), ground); });
+      var maker = (c.quiz ? QUESTIONS : makers)[c.id];
+      if (!maker) return console.warn('copy.js: there is no screen called "' + c.id + '"');
+      put(c.quiz ? quizScreen(c, p) : maker(c, p), ground);
     }
-    add(COPY.everyone, EVERYONE);
+    COPY.everyone.forEach(function (c) { add(c, EVERYONE, 'shared'); });
     list.push(nameScreen());
-    if (p) { add([COPY.hello], PERSONAL); add(COPY.quiz, QUESTIONS); add(COPY.personal, PERSONAL); }
+    if (p) {
+      add(COPY.hello, PERSONAL, 'own');
+      COPY.personal.forEach(function (c) {
+        /* With only a thing or two together, the year around it comes before the goodbye. */
+        if (c.id === 'band' && p.tasks.length < 3) COPY.guest.forEach(function (g) { if (g.id === 'hits') add(g, EVERYONE, 'own'); });
+        add(c, PERSONAL, 'own');
+      });
+    } else if (who) COPY.guest.forEach(function (c) { add(c, EVERYONE, 'shared'); });
     if (who && COPY.closing.on) list.push(closingScreen(p));
     return list;
   }
@@ -1037,8 +919,6 @@
   /* ================= Moving between screens ================= */
   var state = { who: null, card: null, scrolled: false };  /* who: a person's id, 'guest', or null before a name is given */
   var flow = [], answers = {};            /* answers: question id -> the option picked */
-  var own = {};                           /* ids of the questions that belong to one person */
-  COPY.quiz.forEach(function (c) { own[c.id] = true; });
 
   function screen() { return flow.filter(function (f) { return f.id === state.card; })[0]; }
   function section() { return document.querySelector('[data-card="' + state.card + '"]'); }
@@ -1061,7 +941,7 @@
   function setFlow(who) {
     state.who = who;
     flow = flowFor(who);
-    Object.keys(answers).forEach(function (id) { if (own[id]) delete answers[id]; }); /* a new person gets their own questions afresh */
+    answers = {}; /* a new person starts afresh */
     $('cards').textContent = '';
     flow.forEach(function (f) { makeSection(f); if (answers[f.id] != null) f.reveal(document.querySelector('[data-card="' + f.id + '"]')); });
     $('progress').textContent = '';
@@ -1102,7 +982,7 @@
 
   function bar() {
     var at = flow.indexOf(screen()), naming = state.card === 'name', end = state.who && at === flow.length - 1;
-    var told = flow.findIndex(function (f) { return f.ground === 'own' && !f.quiz && f.id !== 'hello'; });
+    var told = flow.findIndex(function (f) { return f.id === 'timeline' || f.id === 'few'; });
     var part = section().dataset.ground;
     Array.prototype.forEach.call($('progress').children, function (b, i) {
       b.hidden = (flow[i].ground || 'shared') !== part; /* the shared part and their own part each have their own row of dots */
