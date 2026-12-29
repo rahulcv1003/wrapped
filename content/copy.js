@@ -453,8 +453,6 @@ window.WRAPPED_COPY = {
       { label: "WhatsApp", url: "https://wa.me/919362217317" },
       { label: "Instagram", url: "https://www.instagram.com/sircvrahul/" },
       { label: "Email", url: "mailto:rahulcv1003@gmail.com" },
-      { label: "X", url: "https://x.com/sircvrahul" },
-      { label: "Spotify", url: "https://open.spotify.com/user/974ieuask270470cgrdgps6dy" },
       { label: "Snapchat", url: "https://www.snapchat.com/add/sircvrahul" },
       { label: "GitHub", url: "https://github.com/rahulcv1003" }
     ],

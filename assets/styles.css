@@ -95,7 +95,7 @@ h2:focus { outline: none; }
 .card-closing .plot { flex: 1 1 8rem; min-height: 8rem; }
 .touch { flex: none; display: grid; justify-items: center; gap: var(--space-3); }
 .touch p { color: var(--text-2); }
-.links { display: grid; grid-template-columns: repeat(4, minmax(0, 5.25rem)); justify-content: center; gap: var(--space-2); width: 100%; }
+.links { display: grid; grid-template-columns: repeat(3, minmax(0, 5.25rem)); justify-content: center; gap: var(--space-2); width: 100%; }
 .links a { width: 100%; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; color: var(--ball-text); font-size: var(--size-small); font-weight: var(--weight-strong); font-stretch: 78%; text-decoration: none; transition: transform var(--time-text); }
 .links a:hover { transform: translateY(-4px); }
 
@@ -224,7 +224,7 @@ dialog .list { padding: 0 var(--margin); }
   .grid li { padding-left: 6.5rem; min-height: 6rem; display: flex; flex-direction: column; justify-content: center; }
   .grid b { font-size: var(--size-name); font-stretch: var(--width-title); }
 
-  .links { grid-template-columns: repeat(8, 5.5rem); gap: var(--space-3); }
+  .links { grid-template-columns: repeat(6, 5.5rem); gap: var(--space-3); }
   .words h2:not(.display, .name) { max-width: 26ch; }
   .words .lead { max-width: 60ch; }
   .labels p { font-size: var(--size-body); padding-right: 77%; justify-content: space-between; } /* matches LABEL in app.js */
@@ -249,6 +249,8 @@ dialog .list { padding: 0 var(--margin); }
   * { transition: none !important; animation: none !important; }
 }
 @media (min-width: 900px) and (max-height: 760px) {
-  .links { grid-template-columns: repeat(8, 4.75rem); }
+  .links { grid-template-columns: repeat(6, 4.75rem); }
   .touch { gap: var(--space-2); }
+  .card-closing { gap: var(--space-3); }
+  .card-closing .plot { flex-basis: 5rem; min-height: 5rem; }
 }
