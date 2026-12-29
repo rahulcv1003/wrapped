@@ -11,9 +11,6 @@ window.WRAPPED_CAST = {
     { "id": "anchal", "name": "Anchal", "team": "freyr" },
     { "id": "divyanshu", "name": "Divyanshu", "team": "freyr" },
     { "id": "nazziia", "name": "Nazziia", "team": "freyr" },
-    { "id": "siddhant", "name": "Siddhant", "team": "freyr" },
-    { "id": "chetan", "name": "Chetan", "team": "freyr" },
-    { "id": "alok", "name": "Alok", "team": "freyr" },
-    { "id": "sahu", "name": "Sahu", "team": "freyr" }
+    { "id": "siddhant", "name": "Siddhant", "team": "freyr" }
   ]
 };

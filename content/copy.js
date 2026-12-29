@@ -490,32 +490,6 @@ window.WRAPPED_COPY = {
         }
       ]
     },
-    "chetan": {
-      note: "",
-      questions: [
-        {
-          task: "t-claude-skills",
-          ask: "Which skills did we work on in September, Chetan?",
-          options: ["Cricket skills", "Excel skills", "Cooking skills", "Claude skills"],
-          right: "Claude skills",
-          answer: "Cricket would have been fun too."
-        },
-        {
-          task: "t-usage-dashboards-for-recent-features",
-          ask: "What were our dashboards in September about?",
-          options: ["The weather", "Stock prices", "How features are used", "Office attendance"],
-          right: "How features are used",
-          answer: "Usage dashboards for our recent features."
-        },
-        {
-          task: "t-backfilling-by-teams-instead-of-scripts",
-          ask: "Who did we want to do the backfilling, instead of scripts?",
-          options: ["The customers", "The vendors", "The robots", "The teams"],
-          right: "The teams",
-          answer: "That was in August."
-        }
-      ]
-    },
     "savitha": {
       note: "",
       questions: [
@@ -539,30 +513,6 @@ window.WRAPPED_COPY = {
           options: ["The sticky note", "The credit note", "The voice note", "The bank note"],
           right: "The credit note",
           answer: "That was in June."
-        }
-      ]
-    },
-    "alok": {
-      note: "",
-      questions: [
-        {
-          task: "t-credit-fair-api-closure",
-          ask: "Which API did we work on closing in December, Alok?",
-          options: ["Credit Fair", "Google Ads", "Exotel", "Decentro"],
-          right: "Credit Fair",
-          answer: "A good way to end the year."
-        }
-      ]
-    },
-    "sahu": {
-      note: "",
-      questions: [
-        {
-          task: "t-design-one-project-at-a-time",
-          ask: "How many projects should design take up at a time, Sahu?",
-          options: ["One", "Two", "Five", "Ten"],
-          right: "One",
-          answer: "One project at a time. Good advice for all of us."
         }
       ]
     }
