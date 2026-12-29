@@ -71,6 +71,7 @@
   }
 
   function none() { return false; }
+  function all() { return true; }
 
   /* ================= The picture =================
      Every task is a ball. Its size is the number of people who were on it, its colour is the developer.
@@ -166,6 +167,46 @@
       return { task: x.task, lit: on, colour: (on && who && palette[who.id]) || colourFor(p) };
     }));
   }
+
+  /* What this person did, with some of it as large balls that say what they were.
+     lit(x): which balls are lit. told: tasks to spell out, best first; as many as there is room for. */
+  function telling(p, lit, told) {
+    return function (box) {
+      if (box.h < 60) return {};
+      var hidden = told.length === 1 ? [] : secret(p);
+      told = told.filter(function (t) { return hidden.indexOf(t) < 0; });
+      var mine = p.together.slice(), one = told.length === 1, area = box.w * box.h, extra;
+      told.forEach(function (t) { if (!has(t, p.id)) mine.push({ task: t, first: { date: t.firstDate } }); }); /* the odd one out */
+      var r = one ? Math.min(box.h * 0.48, box.w * 0.34, Math.sqrt(area * 0.4 / Math.PI)) : Math.min(wide() ? 80 : 50, box.h * 0.3);
+      var room = one ? 1 : Math.max(1, Math.floor(area * 0.46 / (Math.PI * r * r)));
+      var big = (one ? told : told.filter(function (t) { return fit(ctx, { top: 'September', title: t.title }, r * 0.94).length; })).slice(0, room);
+      if (!one && big.length < room) r = Math.min(r * 1.35, box.h * 0.36, Math.sqrt(area * 0.42 / Math.PI / big.length));
+      var small = mine.filter(function (x) { return big.indexOf(x.task) < 0; });
+      extra = sum(small.map(function (x) { return x.task.crowd * x.task.crowd; })) || 1;
+      var k = Math.min(Math.sqrt((area * 0.72 / Math.PI - big.length * r * r) / extra), r * 0.42 / most(mine.map(function (x) { return x.task.crowd; })));
+      return heap(mine.map(function (x) {
+        var on = big.indexOf(x.task) >= 0;
+        return { task: x.task, size: on ? r / k : x.task.crowd, lit: on || lit(x), colour: has(x.task, p.id) ? colourFor(p) : colourOf(x.task),
+          label: on && { top: monthOf(x), title: x.task.title, foot: one ? x.task.theme : '' } };
+      }), r)(box);
+    };
+  }
+  /* Tasks that this person still gets asked about. Until then, nothing on the way shows their titles. */
+  function secret(p) {
+    var said = flow.filter(function (f) { return f.quiz && f.quiz.task && answers[f.id] != null; }).map(function (f) { return f.quiz.task; });
+    return asked(p).filter(function (t) { return said.indexOf(t) < 0; });
+  }
+  function asked(p) {
+    var ids = COPY.people[p.id].questions.map(function (q) { return q.task; });
+    return S.tasks.filter(function (t) { return t.ids.some(function (id) { return ids.indexOf(id) >= 0; }); });
+  }
+  /* The best ones to spell out: short, plain titles first, and not all from the same month. */
+  function tellable(list) {
+    var seen = {};
+    return list.map(function (x) { var m = x.first.date.slice(0, 7); seen[m] = (seen[m] || 0) + 1; return { t: x.task, n: seen[m] + dullness(x.task) * 4 }; })
+      .sort(function (a, b) { return a.n - b.n; }).map(function (x) { return x.t; });
+  }
+  function dullness(t) { return (DULL.test(t.title) ? 2 : 0) + (t.title.length > 34 ? 1 : 0) + (t.standing ? 3 : 0); }
 
   /* Same-size balls resting on each other, like oranges in a crate: every second line sits in the gaps of the one before. */
   var NEST = 0.88;
@@ -323,6 +364,7 @@
   var canvas = $('picture'), ctx = canvas.getContext('2d');
   var balls = {};          /* key -> { task, colour, from, to, now } */
   var focus = null;        /* the task being read, if any */
+  var glow = null;         /* on the name screen: the person being pointed at */
   var clock = 0, moving = false, colours = {}, clip;
   var FIELDS = ['x', 'y', 'r', 'lit'];
   var reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -383,13 +425,50 @@
     ctx.beginPath(); ctx.rect(0, state.scrolled ? clip.top : 0, innerWidth, innerHeight); ctx.clip();
     /* Lit balls last, so that nothing covers them. */
     Object.keys(balls).sort(function (a, b) { return balls[a].to.lit - balls[b].to.lit; }).forEach(function (k) {
-      var b = balls[k], p = b.now;
-      ctx.fillStyle = mix(colours['--unlit'], colours[b.colour], p.lit);
+      var b = balls[k], p = b.now, on = glow ? (b.task.who ? b.task.who === glow : has(b.task, glow)) : true;
+      ctx.fillStyle = mix(colours['--unlit'], colours[glow && on ? palette[glow] : b.colour], on || b.task.who ? p.lit : 0);
       ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(0.5, p.r - Math.min(1, p.r * 0.08)), 0, 7); ctx.fill();
-      if (b.label) write(ctx, b.label, p);
+      if (b.label) (b.label.title ? tell : write)(ctx, b.label, p, b.to.r);
       if (b.task === focus) { ctx.lineWidth = 3; ctx.strokeStyle = mix(colours['--text'], colours['--text'], 1); ctx.stroke(); }
     });
     ctx.restore();
+  }
+
+  /* A month, a title and an area inside a ball, wrapped to its round shape. */
+  var fitted = {};
+  function fit(on, label, r) {
+    var key = [label.top, label.title, label.foot, Math.round(r)].join('|'), words = label.title.split(' ');
+    if (key in fitted) return fitted[key];
+    for (var size = Math.min(r * 0.32, 44); size >= 10.5; size -= 0.5) {
+      var small = Math.max(10.5, size * 0.62), step = size * 1.04;
+      for (var n = 1; n < 7; n++) {
+        var foot = label.foot ? small * 1.5 : 0, tall = small * 1.35 + n * step + foot, y = -tall / 2, lines = [], left = words.slice(), ok = true;
+        function room(from, to) { var far = Math.max(Math.abs(from), Math.abs(to)); return far < r * 0.94 ? 2 * Math.sqrt(r * r * 0.86 - far * far) || 0 : 0; }
+        on.font = '420 ' + small + 'px "Anek Latin"';
+        if (on.measureText(label.top).width > room(y, y + small) || (foot && on.measureText(label.foot).width > room(tall / 2 - small, tall / 2))) continue;
+        lines.push({ text: label.top, y: y + small / 2, size: small, weight: 420 });
+        y += small * 1.35;
+        on.font = '640 ' + size + 'px "Anek Latin"';
+        for (var i = 0; i < n && ok; i++, y += step) {
+          var line = '', w = room(y, y + step);
+          while (left.length && on.measureText((line + ' ' + left[0]).trim()).width <= w) line = (line + ' ' + left.shift()).trim();
+          if (!line) ok = false;
+          lines.push({ text: line, y: y + step / 2, size: size, weight: 640 });
+        }
+        if (!ok || left.length) continue;
+        if (foot) lines.push({ text: label.foot, y: tall / 2 - small / 2, size: small, weight: 420 });
+        return (fitted[key] = lines);
+      }
+    }
+    return (fitted[key] = label.foot ? fit(on, { top: label.top, title: label.title }, r) : []); /* too much to say: leave the area out */
+  }
+  function tell(on, label, p, r) {
+    var k = p.r / r;
+    on.fillStyle = token('--ball-text'); on.textAlign = 'center'; on.textBaseline = 'middle';
+    fit(on, label, r).forEach(function (l) {
+      on.font = l.weight + ' ' + l.size * k + 'px "Anek Latin"';
+      on.fillText(l.text, p.x, p.y + (l.y + l.size * 0.06) * k);
+    });
   }
 
   /* A word as large as it fits inside its ball. */
@@ -403,10 +482,10 @@
 
   /* The task nearest to a finger or pointer, within reach px. */
   function taskAt(x, y, reach) {
-    var best = null;
+    var best = null, hidden = flow.indexOf(screen()) < flow.findIndex(function (f) { return f.id === 'timeline'; }) ? secret(people[state.who]) : [];
     Object.keys(balls).forEach(function (k) {
       var b = balls[k], d = Math.max(0, Math.hypot(b.to.x - x, b.to.y - y) - b.to.r);
-      if (!b.leaving && d < reach) { reach = d; best = b.task; }
+      if (!b.leaving && b.to.lit && hidden.indexOf(b.task) < 0 && d < reach) { reach = d; best = b.task; }
     });
     return best;
   }
@@ -415,7 +494,7 @@
      Each maker returns null when the work we shared can't make a fair question, or
      { values, options: [{ label, right, detail }], layout } where layout is the picture that gives the answer. */
   function numberOptions(n, seed, unit) {
-    var near = shuffle([0.5, 0.75, 1.3, 1.6], seed).slice(0, 3), used = {}, list = [n];
+    var near = shuffle([0.78, 0.89, 1.12, 1.24], seed).slice(0, 3), used = {}, list = [n];
     used[n] = true;
     near.forEach(function (k, i) {
       var v = Math.max(1, Math.round(n * k));
@@ -430,64 +509,77 @@
       return p.tasks.length >= SHY && {
         values: { tasks: p.tasks.length, monthRange: monthRange(p) },
         options: numberOptions(p.tasks.length, p.id + 'count', tasks),
-        layout: everything(function (t) { return has(t, p.id); }, p)
+        layout: telling(p, all, tellable(p.together))
       };
     },
     first: function (p) {
-      var later = p.together.filter(function (x) { return x.first.date > p.first.first.date; });
+      var ask = asked(p), later = p.together.filter(function (x) { return x.first.date > p.first.first.date && ask.indexOf(x.task) < 0; });
       if (p.tasks.length < SHY || later.length < 2 || p.together[1].first.date === p.first.first.date) return null;
       return {
         values: { firstMonth: monthOf(p.first) },
-        options: shuffle([p.first].concat(shuffle(later, p.id + 'later').slice(0, 3)), p.id + 'first').map(function (x) {
+        options: shuffle([p.first].concat(shuffle(later.slice(0, 7), p.id + 'later').slice(0, 3)), p.id + 'first').map(function (x) {
           return { label: x.task.title, right: x === p.first, detail: monthOf(x) };
         }),
-        layout: oursOnly(p, function (x) { return x === p.first; })
+        layout: telling(p, none, [p.first.task])
       };
     },
     month: function (p) {
       var list = p.byMonth.map(function (g, m) { return { m: m, n: g.length }; }).sort(function (a, b) { return b.n - a.n; });
       if (p.tasks.length < SHY || list[0].n < 3 || list[0].n === list[1].n) return null;
+      function inMonth(x) { return p.byMonth[list[0].m].indexOf(x.task) >= 0; }
       return {
         values: { busyMonth: SAY.months[list[0].m], monthTasks: list[0].n },
-        options: list.slice(0, 4).sort(function (a, b) { return a.m - b.m; }).map(function (x) { return { label: SAY.months[x.m], right: x === list[0] }; }),
-        layout: monthStacks(p.byMonth, colourFor(p)), monthly: p.byMonth
+        options: list.slice(0, 4).sort(function (a, b) { return a.m - b.m; }).map(function (x) { return { label: SAY.months[x.m], right: x === list[0], detail: tasks(x.n) }; }),
+        layout: telling(p, inMonth, tellable(p.together.filter(inMonth)))
       };
     },
     theme: function (p) {
       var list = themesOf(p);
       if (p.tasks.length < SHY || list.length < 4 || list[0].n < 4 || list[0].n === list[1].n) return null;
+      function inTheme(x) { return x.task.theme === list[0].name; }
       return {
         values: { theme: list[0].name, themeTasks: list[0].n },
-        options: shuffle(list.slice(0, 4), p.id + 'theme').map(function (g) { return { label: g.name, right: g === list[0] }; }),
-        layout: oursOnly(p, function (x) { return x.task.theme === list[0].name; })
+        options: shuffle(list.slice(0, 4), p.id + 'theme').map(function (g) { return { label: g.name, right: g === list[0], detail: tasks(g.n) }; }),
+        layout: telling(p, inTheme, tellable(p.together.filter(inTheme)))
       };
     },
     /* Months with something going on together. */
     months: function (p) {
-      var n = p.activeMonths, from = n > 10 ? n - 6 : n - 4;
+      var n = p.activeMonths, from = Math.min(9, n - 1 - p.id.length % 3);
       return p.tasks.length >= SHY && n > 5 && {
         values: { activeMonths: n },
-        options: [0, 2, 4, 6].map(function (k) { return { label: String(from + k), right: from + k === n }; }),
-        layout: oursOnly(p)
+        options: [0, 1, 2, 3].map(function (k) { return { label: String(from + k), right: from + k === n }; }),
+        layout: telling(p, all, tellable(p.together))
       };
     },
-    /* A question typed out in full in copy.js, about one task. */
+    /* Three of ours and one that this person was not on, all from the same area. */
+    odd: function (p) {
+      var ask = asked(p);
+      var pick = themesOf(p).map(function (g) {
+        function plain(t) { return ask.indexOf(t) < 0 && !t.standing && !DULL.test(t.title) && t.title.length < 44 && !/phase|part/i.test(t.title); }
+        var others = S.themes.filter(function (o) { return o.name === g.name; })[0].tasks.filter(function (t) { return plain(t) && !has(t, p.id) && t.people.length; });
+        return { ours: g.tasks.filter(plain), others: others };
+      }).filter(function (g) { return g.ours.length > 2 && g.others.length; })[1];
+      if (p.tasks.length < SHY || !pick) return null;
+      var odd = shuffle(pick.others, p.id + 'odd')[0];
+      return {
+        values: { others: names(odd) },
+        options: shuffle([odd].concat(shuffle(pick.ours, p.id + 'ours').slice(0, 3)), p.id + 'odds').map(function (t) {
+          return { label: t.title, right: t === odd, detail: SAY.months[t.month] };
+        }),
+        layout: telling(p, none, [odd])
+      };
+    },
+    /* A question typed out in full in copy.js, about one task. Numbers are listed in order, other answers are mixed. */
     fixed: function (p, c) {
       var t = S.tasks.filter(function (o) { return o.ids.indexOf(c.task) >= 0; })[0];
       if (!t) { console.warn('copy.js: unknown task id ' + c.task); return null; }
+      if (c.options.indexOf(c.right) < 0) console.warn('copy.js: "' + c.right + '" is not one of its options');
+      var numbers = c.options.every(function (o) { return /^\D?\d/.test(o); });
       return {
-        values: {},
-        options: c.options.map(function (label) { return { label: label, right: label === c.right }; }),
-        layout: p && p.tasks.length >= SHY ? oursOnly(p, function (x) { return x.task === t; }) : everything(function (o) { return o === t; })
-      };
-    },
-    peak: function () {
-      var list = S.months.map(function (g, m) { return { m: m, n: g.length }; }).sort(function (a, b) { return b.n - a.n; });
-      if (list[0].n === list[1].n) return null;
-      return {
-        values: { peakMonth: SAY.months[list[0].m], peakTasks: list[0].n },
-        options: list.slice(0, 4).sort(function (a, b) { return a.m - b.m; }).map(function (x) { return { label: SAY.months[x.m], right: x === list[0] }; }),
-        layout: monthStacks(S.months), monthly: S.months
+        values: {}, task: t,
+        options: (numbers ? c.options : shuffle(c.options, p.id + c.task)).map(function (label) { return { label: label, right: label === c.right }; }),
+        layout: telling(p, none, [t])
       };
     }
   };
@@ -512,7 +604,7 @@
     if (!q) return null;
     var values = Object.assign({ name: p && p.name }, q.values);
     return {
-      id: c.id, quiz: q, axis: !!q.monthly,
+      id: c.id, quiz: q, readable: true,
       build: function (s) {
         var ol = el('ol', null, 'options'), said = el('p', null, 'verdict');
         setWords(s, fill(c.ask, values));
@@ -524,9 +616,8 @@
         });
         if (q.options.some(function (o) { return o.label.length > 18; })) ol.classList.add('is-long');
         s.querySelector('.words').after(ol, said);
-        if (q.monthly) s.querySelector('.plot').append(monthCounts(q.monthly));
       },
-      layout: function (box) { return answers[c.id] == null ? (p && p.tasks.length >= SHY ? oursOnly(p, none) : everything(none))(box) : q.layout(box); },
+      layout: function (box) { return answers[c.id] == null ? oursOnly(p, none)(box) : q.layout(box); },
       /* Marks the options and says the answer. Also used when someone comes back to a question. */
       reveal: function (s) {
         var picked = answers[c.id];
@@ -549,17 +640,26 @@
     /* Their name, as large as it fits, and everything the two of us did. */
     hello: function (c, p) {
       return {
-        id: c.id, name: true,
+        id: c.id, name: true, readable: true,
         build: function (s) { setWords(s, p.name, p.tasks.length < SHY ? c.body : c.body + ' ' + c.balls, 'name'); },
         layout: p.tasks.length < SHY ? everything() : oursOnly(p)
       };
     },
     busiest: function (c, p) {
       var n = most(p.openByWeek), w = p.openByWeek.indexOf(n);
+      function thatWeek(x) { return x.weeks.indexOf(w) >= 0; }
       return p.tasks.length >= SHY && n > 7 && {
         id: c.id, readable: true,
         build: function (s) { setWords(s, fill(c.headline, { busyTasks: n }), fill(c.body, { busyWeek: weekName(w) })); },
-        layout: oursOnly(p, function (x) { return x.weeks.indexOf(w) >= 0; })
+        layout: telling(p, thatWeek, tellable(p.together.filter(thatWeek)))
+      };
+    },
+    /* The year as twelve stacks. */
+    year: function (c, p) {
+      return p.tasks.length >= SHY && {
+        id: c.id, readable: true, axis: true,
+        build: function (s) { setWords(s, c.headline, c.body); s.querySelector('.plot').append(monthCounts(p.byMonth)); },
+        layout: monthStacks(p.byMonth, colourFor(p), true)
       };
     },
     genres: function (c, p) {
@@ -579,7 +679,7 @@
       p.tasks.forEach(function (t) {
         var once = {};
         (t.title.match(/[A-Za-z]{2,}/g) || []).forEach(function (w) {
-          var key = w.toLowerCase().replace(/(ies)$/, 'y').replace(/xes$/, 'x').replace(/([^s])s$/, '$1');
+          var key = w.toLowerCase().replace(/(ies)$/, 'y').replace(/xes$/, 'x').replace(/([^su])s$/, '$1');
           if (skip.indexOf(key) >= 0 || once[key]) return;
           once[key] = true; seen[key] = (seen[key] || 0) + 1;
         });
@@ -593,9 +693,8 @@
     },
     /* From each month, the thing the most people were on. */
     timeline: function (c, p) {
-      function dull(t) { return (DULL.test(t.title) ? 2 : 0) + (t.title.length > 34 ? 1 : 0); }
       var list = p.byMonth.map(function (g, m) {
-        var t = g.filter(function (t) { return !t.standing; }).sort(function (a, b) { return dull(a) - dull(b) || b.crowd - a.crowd || a.title.length - b.title.length; })[0];
+        var t = g.filter(function (t) { return !t.standing; }).sort(function (a, b) { return dullness(a) - dullness(b) || b.crowd - a.crowd || a.title.length - b.title.length; })[0];
         return t && { task: t, month: m };
       }).filter(Boolean);
       return p.tasks.length > FEW && list.length > 3 && {
@@ -628,13 +727,14 @@
     },
     band: function (c, p) {
       var role = roleOf(p), share = role.n >= 5 && fill(c.share, { roleTasks: role.n, allTasks: role.all });
+      function inRole(x) { return x.task.theme === role.theme; }
       return {
-        id: c.id, name: true,
+        id: c.id, name: true, readable: true,
         build: function (s) {
           setWords(s, fill(c.headline, { role: role.role }), share || role.why, 'name');
           s.querySelector('.words').prepend(el('p', c.above, 'lead'));
         },
-        layout: p.tasks.length < SHY ? everything(function (t) { return t.theme === role.theme; }) : oursOnly(p, function (x) { return x.task.theme === role.theme; })
+        layout: p.tasks.length < SHY ? everything(function (t) { return t.theme === role.theme; }) : telling(p, inRole, tellable(p.together.filter(inRole)))
       };
     },
     list: function (c, p) {
@@ -707,64 +807,42 @@
   var EVERYONE = {
     cover: function (c) {
       return { id: c.id, build: function (s) { setWords(s, c.headline, c.body); s.append(el('p', c.note, 'legend')); }, layout: spell(c.dots, true) };
-    },
-    legend: function (c) {
-      return { id: c.id, build: function (s) { setWords(s, c.headline, c.body); }, layout: everything() };
-    },
-    /* One thing from each month, picked by hand in copy.js. */
-    hits: function (c) {
-      var list = c.picks.map(function (h) {
-        var t = S.tasks.filter(function (o) { return o.id === h.task; })[0];
-        if (!t) console.warn('copy.js: unknown task id ' + h.task);
-        return t && { task: t, say: h.say };
-      }).filter(Boolean).sort(function (a, b) { return a.task.month - b.task.month; });
-      return {
-        id: c.id,
-        build: function (s) { setWords(s, c.headline, c.body); setGrid(s, list.map(function (h) { return { label: h.say, text: SAY.months[h.task.month] }; })); },
-        layout: gridBalls(list.map(function (h) { return { task: h.task }; }))
-      };
     }
   };
 
+  /* A large ball for each person, resting among everything the five of them did. Pointing at one shows which were theirs. */
   function nameScreen() {
-    var c = COPY.name;
+    var c = COPY.name, who = S.devs.slice().sort(function (a, b) { return a.name.localeCompare(b.name); }), nodes = {};
+    var theirs = S.tasks.filter(function (t) { return t.people.length; });
     return {
       id: 'name',
       build: function (s) {
-        var input = el('input'), form = el('div', null, 'who'), none = el('p', c.noMatch, 'no-match'), all = [];
-        setWords(s, c.headline, c.body);
-        input.type = 'text'; input.autocomplete = 'off'; input.spellcheck = false;
-        input.setAttribute('aria-label', c.label); input.placeholder = c.label;
-        form.append(input);
-        [[c.devs, S.devs], [c.freyr, S.team]].forEach(function (g) {
-          var box = el('div', null, 'group'), ul = el('ul');
-          g[1].slice().sort(function (a, b) { return a.name.localeCompare(b.name); }).forEach(function (p) {
-            var li = el('li'); li.append(button(p.name, function () { start(p.id); })); ul.append(li);
-            all.push({ p: p, li: li, box: box });
-          });
-          box.append(el('h3', g[0]), ul); form.append(box);
+        var ul = el('ul', null, 'who');
+        setWords(s, matchMedia('(pointer: coarse)').matches ? c.tap : c.click, c.body);
+        who.forEach(function (p) {
+          var li = el('li'), b = button(p.name, function () { start(p.id); });
+          function on() { glow = p.id; if (!moving) draw(); }
+          function off() { glow = null; if (!moving) draw(); }
+          b.onpointerenter = b.onfocus = on; b.onpointerleave = b.onblur = off;
+          nodes[p.id] = b;
+          li.append(b); ul.append(li);
         });
-        none.hidden = true;
-        none.setAttribute('role', 'status');
-        form.append(none, button(c.guest, function () { start('guest'); }, 'guest'));
-        function matches() {
-          var q = input.value.trim().toLowerCase();
-          return all.filter(function (a) { return a.p.fullName.toLowerCase().split(' ').some(function (w) { return w.indexOf(q) === 0; }) || a.p.fullName.toLowerCase().indexOf(q) === 0 || a.p.name.toLowerCase().indexOf(q) === 0; });
-        }
-        input.oninput = function () {
-          var hit = matches();
-          all.forEach(function (a) { a.li.hidden = hit.indexOf(a) < 0; });
-          form.querySelectorAll('.group').forEach(function (g) { g.hidden = !hit.some(function (a) { return a.box === g; }); });
-          none.hidden = hit.length > 0;
-          layOut(true);
-        };
-        input.onkeydown = function (e) {
-          var hit = matches(), exact = hit.filter(function (a) { return a.p.name.toLowerCase() === input.value.trim().toLowerCase(); });
-          if (e.key === 'Enter' && input.value.trim() && (hit.length === 1 || exact.length)) start((exact[0] || hit[0]).p.id);
-        };
-        s.querySelector('.words').after(form);
+        s.querySelector('.plot').append(ul);
       },
-      layout: everything()
+      layout: function (box) {
+        var area = box.w * box.h, r = Math.min(box.w * 0.24, box.h * 0.29, Math.sqrt(area * 0.5 / Math.PI / who.length));
+        var k = Math.sqrt((area * 0.76 / Math.PI - who.length * r * r) / sum(theirs.map(function (t) { return t.crowd * t.crowd; })));
+        var spots = heap(theirs.map(function (t) { return { task: t }; }).concat(who.map(function (p) {
+          return { task: { id: 'who-' + p.id, who: p.id, start: 0, people: [p.id], crowd: 1 }, size: r / k, colour: palette[p.id], label: p.name };
+        })), r)(box);
+        who.forEach(function (p) {
+          var at = spots['who-' + p.id], b = nodes[p.id];
+          if (!at) return;
+          b.style.left = at.x - box.x - at.r + 'px'; b.style.top = at.y - box.y - at.r + 'px';
+          b.style.width = b.style.height = at.r * 2 + 'px';
+        });
+        return spots;
+      }
     };
   }
 
@@ -812,12 +890,10 @@
     if (p) {
       add(COPY.hello, PERSONAL, 'own');
       COPY.personal.forEach(function (c) {
-        /* With only a thing or two together, the year around it comes before the goodbye. */
-        if (c.id === 'band' && p.tasks.length < 3) COPY.guest.forEach(function (g) { if (g.id === 'hits') add(g, EVERYONE, 'own'); });
         add(c, PERSONAL, 'own');
       });
-    } else if (who) COPY.guest.forEach(function (c) { add(c, EVERYONE, 'shared'); });
-    if (who && COPY.closing.on) list.push(closingScreen(p));
+      if (COPY.closing.on) list.push(closingScreen(p));
+    }
     return list;
   }
 
@@ -827,7 +903,6 @@
     var s = el('section', null, 'card card-' + f.id + (f.quiz ? ' card-quiz' : ''));
     s.dataset.card = f.id; s.dataset.ground = f.ground || 'shared';
     s.append(el('div', null, 'words'), el('div', null, 'plot'));
-    if (f.readable || f.rest) { s.append(el('p', null, 'reader')); s.lastChild.setAttribute('aria-live', 'polite'); }
     if (f.axis) s.children[1].append(axis());
     s.addEventListener('scroll', function () { if (state.card === f.id) layOut(true); });
     $('cards').append(s);
@@ -847,7 +922,7 @@
   function monthCounts(groups) {
     var box = el('div', null, 'month-counts');
     var top = most(groups.map(function (g) { return g.length; }));
-    groups.forEach(function (g) { box.append(el('span', g.length === top ? g.length : '')); }); /* only the record gets a number */
+    groups.forEach(function (g) { box.append(el('span', g.length || '', g.length === top ? 'is-top' : null)); });
     return box;
   }
   /* rows: [{ label, text }], each with room for a ball in front */
@@ -899,25 +974,28 @@
     if (h.scrollWidth > room) h.style.fontSize = Math.floor(size * room / h.scrollWidth) + 'px';
   }
 
-  /* ================= The reader line ================= */
-  function describe(node, t) {
-    var p = people[state.who], mine = p && has(t, p.id) && section().dataset.ground === 'own', who = names(t, mine ? p.id : null);
-    node.textContent = '';
-    node.append(el('b', t.title), el('span', who ? (mine ? ', ' + SAY.alsoWith : ' ' + SAY.withWord) + ' ' + who : ''));
-  }
-  function rest() {
-    var node = section().querySelector('.reader');
-    if (node && (screen().readable || screen().rest)) { node.textContent = ''; node.append(el('span', screen().rest || '')); }
-  }
+  /* ================= The note beside a ball =================
+     Point at a lit ball, or touch it, and it says what it was. */
   function read(t) {
+    var tip = $('tip'), p = people[state.who], at, r;
     if (t === focus) return;
     focus = t;
-    if (t) describe(section().querySelector('.reader'), t); else rest();
+    tip.hidden = !t;
+    if (t) {
+      var x = p.together.filter(function (o) { return o.task === t; })[0], also = names(t, x ? p.id : null);
+      tip.textContent = '';
+      tip.append(el('b', t.title), el('span', [x ? monthOf(x) : SAY.months[t.month], t.theme].join(', ')));
+      if (also) tip.append(el('span', (x ? SAY.alsoWith : SAY.withWord) + ' ' + also));
+      Object.keys(balls).forEach(function (k) { if (balls[k].task === t && !balls[k].leaving) at = balls[k].to; });
+      r = tip.getBoundingClientRect();
+      tip.style.left = Math.max(12, Math.min(innerWidth - r.width - 12, at.x - r.width / 2)) + 'px';
+      tip.style.top = (at.y - at.r - r.height - 10 > 8 ? at.y - at.r - r.height - 10 : Math.min(innerHeight - r.height - 8, at.y + at.r + 10)) + 'px';
+    }
     if (!moving) draw();
   }
 
   /* ================= Moving between screens ================= */
-  var state = { who: null, card: null, scrolled: false };  /* who: a person's id, 'guest', or null before a name is given */
+  var state = { who: null, card: null, scrolled: false };  /* who: a person's id, or null before someone is picked */
   var flow = [], answers = {};            /* answers: question id -> the option picked */
 
   function screen() { return flow.filter(function (f) { return f.id === state.card; })[0]; }
@@ -925,6 +1003,7 @@
   function open() { return screen().quiz && answers[state.card] == null; } /* a question still waiting for an answer */
 
   function layOut(instant) {
+    read(null);
     var s = section(), needs = 0;
     /* Titled rows and labels need this much room; on a very small screen the card scrolls instead of squeezing them. */
     s.querySelectorAll('.rows > li > p').forEach(function (p) { needs += p.offsetHeight + 8; });
@@ -963,17 +1042,15 @@
   }
 
   function show() {
-    var parts = location.hash.slice(1).split('/'), who = people[parts[0]] || parts[0] === 'guest' ? parts[0] : null, first = state.card === null;
+    var parts = location.hash.slice(1).split('/'), who = people[parts[0]] ? parts[0] : null, first = state.card === null;
     if (!flow.length || state.who !== who) setFlow(who);
     state.card = flow.some(function (f) { return f.id === parts[1]; }) ? parts[1] : flow[0].id;
     var s = section(), f = screen();
-    focus = null;
+    read(null); glow = null;
     document.querySelectorAll('.card').forEach(function (c) { c.classList.toggle('is-on', c === s); });
     document.body.dataset.ground = s.dataset.ground;
     document.querySelector('meta[name="theme-color"]').content = token('--ground');
     readTokens();
-    if (f.show) f.show(s);
-    rest();
     if (f.name) fitName();
     bar();
     layOut();
@@ -1000,6 +1077,7 @@
   function answer(id, i) {
     if (answers[id] != null) return;
     answers[id] = i;
+    read(null);
     screen().reveal(section());
     bar();
     layOut();
@@ -1069,7 +1147,7 @@
     function restart() { answers = {}; flow = []; location.hash = ''; }
 
     addEventListener('keydown', function (e) {
-      if ($('sheet').open || e.altKey || e.ctrlKey || e.metaKey || e.target.tagName === 'INPUT') return;
+      if ($('sheet').open || e.altKey || e.ctrlKey || e.metaKey ) return;
       if (e.key === 'ArrowRight') step(1);
       else if (e.key === 'ArrowLeft') step(-1);
       else if (e.key === 'Escape') read(null);
@@ -1080,7 +1158,7 @@
        (left third: back), and a sideways swipe does the same. A question waits for its answer. */
     var down = null, cards = $('cards');
     function onPicture(e) {
-      if (!screen().readable) return false;
+      if (!screen().readable || open()) return false;
       var r = section().querySelector('.plot').getBoundingClientRect();
       return e.clientX >= r.left - 8 && e.clientX <= r.right + 8 && e.clientY >= r.top && e.clientY <= r.bottom + 8;
     }
@@ -1089,7 +1167,7 @@
       if (down.reading && e.pointerType !== 'mouse') read(taskAt(e.clientX, e.clientY, 80));
     });
     cards.addEventListener('pointermove', function (e) {
-      if (e.pointerType === 'mouse') { if (screen().readable) read(onPicture(e) ? taskAt(e.clientX, e.clientY, 10) : null); }
+      if (e.pointerType === 'mouse') { if (screen().readable) read(!moving && onPicture(e) ? taskAt(e.clientX, e.clientY, 10) : null); }
       else if (down && down.reading) read(taskAt(e.clientX, e.clientY, 80) || focus);
     });
     cards.addEventListener('pointercancel', function () { down = null; });
