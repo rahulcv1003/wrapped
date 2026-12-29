@@ -7,7 +7,6 @@ window.WRAPPED_CAST = {
     { "id": "dinesh", "name": "Dinesh", "team": "tilicho" },
     { "id": "jayasri", "name": "Jayasri", "team": "tilicho" },
     { "id": "murali-krishna", "name": "Murali", "team": "tilicho" },
-    { "id": "savitha", "name": "Savitha", "team": "tilicho" },
     { "id": "anchal", "name": "Anchal", "team": "freyr" },
     { "id": "divyanshu", "name": "Divyanshu", "team": "freyr" },
     { "id": "nazziia", "name": "Nazziia", "team": "freyr" },

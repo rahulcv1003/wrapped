@@ -44,7 +44,7 @@ window.WRAPPED_COPY = {
   // Right after the name. The headline is their name, as large as it fits.
   hello: {
     id: "hello", on: true,
-    body: "This part is about the two of us.",
+    body: "Here is our year.",
     balls: "Each ball is one thing we worked on together." // not shown when there are only a few
   },
 
@@ -487,32 +487,6 @@ window.WRAPPED_COPY = {
           options: ["Meta and WordPress", "Google and Shopify", "LinkedIn and Wix", "X and Medium"],
           right: "Meta and WordPress",
           answer: "That was in July."
-        }
-      ]
-    },
-    "savitha": {
-      note: "",
-      questions: [
-        {
-          task: "t-fep-linked-directly-to-zoho-books",
-          ask: "What did we link FEP to in March, Savitha?",
-          options: ["Zoho Books", "SAP", "Tally", "Excel"],
-          right: "Zoho Books",
-          answer: "Directly, with nothing in between."
-        },
-        {
-          task: "t-restrict-duplicate-invoices",
-          ask: "What did we stop from being created twice?",
-          options: ["Invoices", "Holidays", "Leads", "Passwords"],
-          right: "Invoices",
-          answer: "One invoice is enough."
-        },
-        {
-          task: "t-zoho-books-credit-note-flow-fix",
-          ask: "Which note did we fix in Zoho Books?",
-          options: ["The sticky note", "The credit note", "The voice note", "The bank note"],
-          right: "The credit note",
-          answer: "That was in June."
         }
       ]
     }
