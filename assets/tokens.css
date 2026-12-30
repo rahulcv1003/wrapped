@@ -31,8 +31,9 @@
   --ball-5: #ff6f59;
   --ball-other: #7fa99b;    /* every other task */
   --ball-text: #10243a;     /* words inside a ball */
-  --ball-team: #f4ead2;     /* people at Freyr, where names are shown */
-  --ball-own: #7ff0c0;      /* the other developers, on their own screens */
+  --ball-6: #7ff0c0;        /* my own team */
+  --ball-7: #f4ead2;
+  --ball-own: #7fe3f0;      /* any other developer, on their own screens */
 
   /* ---- Roles. data-ground="own" swaps them, see the end of this file ---- */
   --ground: var(--shared);

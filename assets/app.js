@@ -77,12 +77,13 @@
      Every task is a ball. Its size is the number of people who were on it, its colour is the developer.
      A layout takes the empty box on its screen and returns { key: { task, x, y, r, lit, colour } }.
      A key is "taskId", or "taskId@developerId" when a task is drawn once per developer. */
-  var palette = {};                       /* developer id -> name of a colour in tokens.css */
+  var palette = {};                       /* person's id -> name of a colour in tokens.css */
   S.topDevs.forEach(function (d, i) { palette[d.id] = '--ball-' + (i % 5 + 1); });
-  /* The colour of a person's own screens. Freyr people have none: their balls keep the developers' colours. */
+  S.team.forEach(function (d, i) { palette[d.id] = i % 2 ? '--ball-7' : '--ball-6'; });
+  /* The colour of a person's own screens. */
   function colourFor(p) { return palette[p.id] || (p.role === 'dev' ? '--ball-own' : null); }
   function colourOf(t) {
-    var known = t.people.filter(function (id) { return palette[id]; })[0];
+    var known = t.people.filter(function (id) { return palette[id]; }).sort(function (a, b) { return (people[a].role === 'team') - (people[b].role === 'team'); })[0]; /* the developer's colour comes first */
     return known ? palette[known] : '--ball-other';
   }
 
@@ -275,6 +276,39 @@
     V: '10001 10001 10001 10001 10001 01010 00100', W: '10001 10001 10001 10101 10101 11011 10001', X: '10001 01010 00100 00100 00100 01010 10001',
     Y: '10001 10001 01010 00100 00100 00100 00100', Z: '11111 00001 00010 00100 01000 10000 11111', ' ': '00 00 00 00 00 00 00'
   };
+  /* The balls in the shape of a heart: tries grids, and takes the one with exactly enough places and the sharpest tip. */
+  function heart(items) {
+    var best = null;
+    return function (box) {
+      var size = Math.min(box.w, box.h * 1.1), out = {};
+      if (size < 60) return {};
+      if (!best) for (var step = 0.3; step > 0.06; step -= 0.0005) {
+        for (var shift = 0; shift < 1; shift += 0.125) {
+          var at = [];
+          for (var row = 0, y = -1.1 + shift * step; y < 1.35; y += step * NEST, row++) {
+            for (var n = -20; n <= 20; n++) {
+              var x = (n + (row % 2) / 2) * step, a = x * x + y * y - 1;
+              if (a * a * a - x * x * y * y * y < 0) at.push([x, y]);
+            }
+          }
+          var spare = at.length - items.length, tip = at.filter(function (o) { return o[1] === at[0][1]; }).length;
+          var rows = {}, bumps = 0, last = 0;
+          at.forEach(function (o) { rows[o[1]] = Math.max(rows[o[1]] || 0, o[0]); });
+          Object.keys(rows).map(Number).sort(function (a, b) { return a - b; }).forEach(function (v) { if (v < 0.4 && rows[v] < last - 0.01) bumps++; last = rows[v]; }); /* from the tip up, each line should be wider */
+          var score = spare * 10 + tip + bumps * 5;
+          if (spare >= 0 && spare < 40 && (!best || score < best.score)) best = { at: at, step: step, score: score };
+        }
+      }
+      var xs = best.at.map(function (o) { return o[0]; }), ys = best.at.map(function (o) { return o[1]; }), low = -most(ys.map(function (v) { return -v; }));
+      var wide1 = 2 * most(xs) + best.step, tall = most(ys) - low + best.step, k = Math.min(box.w / wide1, box.h / tall);
+      items.forEach(function (it, i) {
+        var o = best.at[i];
+        out[it.task.id] = { task: it.task, x: box.x + box.w / 2 + o[0] * k, y: box.y + (box.h - tall * k) / 2 + (most(ys) - o[1] + best.step / 2) * k, r: best.step * k * 0.46, lit: 1, colour: it.colour };
+      });
+      return out;
+    };
+  }
+
   /* text: shown on one line on a wide screen, and on a phone it breaks at each |. rest: let the unused balls lie on the floor. */
   function spell(text, rest) {
     return function (box) {
@@ -370,7 +404,7 @@
   var reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
   function readTokens() {
-    ['--ball-1', '--ball-2', '--ball-3', '--ball-4', '--ball-5', '--ball-other', '--ball-own', '--ball-team', '--unlit', '--text'].forEach(function (n) { colours[n] = rgb(token(n)); });
+    ['--ball-1', '--ball-2', '--ball-3', '--ball-4', '--ball-5', '--ball-other', '--ball-own', '--ball-6', '--ball-7', '--unlit', '--text'].forEach(function (n) { colours[n] = rgb(token(n)); });
   }
 
   function resize() {
@@ -557,7 +591,8 @@
       var ask = asked(p);
       var pick = themesOf(p).map(function (g) {
         function plain(t) { return ask.indexOf(t) < 0 && !t.standing && !DULL.test(t.title) && t.title.length < 44 && !/phase|part/i.test(t.title); }
-        var others = S.themes.filter(function (o) { return o.name === g.name; })[0].tasks.filter(function (t) { return plain(t) && !has(t, p.id) && t.people.length; });
+        function near(t) { var a = t.title.split(' ').slice(0, 2).join(' '); return p.tasks.some(function (o) { return o.title.indexOf(a) === 0; }); } /* too close to one of ours to be fair */
+        var others = S.themes.filter(function (o) { return o.name === g.name; })[0].tasks.filter(function (t) { return plain(t) && !near(t) && !has(t, p.id) && t.people.some(function (id) { return people[id].role === 'dev'; }); });
         return { ours: g.tasks.filter(plain), others: others };
       }).filter(function (g) { return g.ours.length > 2 && g.others.length; })[1];
       if (p.tasks.length < SHY || !pick) return null;
@@ -568,6 +603,18 @@
           return { label: t.title, right: t === odd, detail: SAY.months[t.month] };
         }),
         layout: telling(p, none, [odd])
+      };
+    },
+    /* For Rahul's own team: the developer who was on most of what we did. */
+    partner: function (p) {
+      if (p.role === 'dev') return null;
+      var list = S.devs.map(function (d) { return { d: d, n: p.tasks.filter(function (t) { return has(t, d.id); }).length }; }).sort(function (a, b) { return b.n - a.n; });
+      if (list.length < 4 || list[0].n === list[1].n) return null;
+      function withThem(x) { return has(x.task, list[0].d.id); }
+      return {
+        values: { partner: list[0].d.name, partnerTasks: list[0].n },
+        options: shuffle(list.slice(0, 4), p.id + 'partner').map(function (o) { return { label: o.d.name, right: o === list[0], detail: tasks(o.n) }; }),
+        layout: telling(p, withThem, tellable(p.together.filter(withThem)))
       };
     },
     /* A question typed out in full in copy.js, about one task. Numbers are listed in order, other answers are mixed. */
@@ -737,6 +784,15 @@
         layout: p.tasks.length < SHY ? everything(function (t) { return t.theme === role.theme; }) : telling(p, inRole, tellable(p.together.filter(inRole)))
       };
     },
+    /* A thank you to someone from Rahul's own team, with everything we did in the shape of a heart. */
+    thanks: function (c, p) {
+      var own = COPY.people[p.id];
+      return own && own.thanks && {
+        id: c.id, name: true, readable: true,
+        build: function (s) { setWords(s, fill(c.headline, { name: p.name }), fill(own.thanks, { name: p.name, tasks: p.tasks.length }), 'name'); },
+        layout: heart(p.tasks.map(function (t) { return { task: t, colour: colourFor(p) }; }))
+      };
+    },
     list: function (c, p) {
       return p.tasks.length > FEW && {
         id: c.id,
@@ -810,9 +866,9 @@
     }
   };
 
-  /* A large ball for each person, resting among everything the five of them did. Pointing at one shows which were theirs. */
+  /* A large ball for each person, resting among everything they did. Pointing at one shows which were theirs. */
   function nameScreen() {
-    var c = COPY.name, who = S.devs.slice().sort(function (a, b) { return a.name.localeCompare(b.name); }), nodes = {};
+    var c = COPY.name, who = S.devs.concat(S.team).sort(function (a, b) { return a.name.localeCompare(b.name); }), nodes = {};
     var theirs = S.tasks.filter(function (t) { return t.people.length; });
     return {
       id: 'name',
@@ -852,7 +908,7 @@
       id: 'closing', ground: 'own',
       build: function (s) {
         var ul = el('ul', null, 'links'), all;
-        setWords(s, c.headline, note || c.body + (p ? ' ' + fill(c.you, { name: p.name }) : ''));
+        setWords(s, c.headline, note || c.body + ' ' + fill(p.role === 'team' ? c.team : c.you, { name: p.name }));
         c.links.forEach(function (l, i) {
           var li = el('li');
           li.append(link(l.label, l.url));

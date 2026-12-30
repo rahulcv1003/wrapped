@@ -92,6 +92,12 @@ window.WRAPPED_COPY = {
       ask: "Which of these did we not work on together?",
       answer: "That one was with {others}."
     },
+    {
+      // Only for the two from my own team.
+      id: "partner", on: true, quiz: true,
+      ask: "Which developer did we work with the most?",
+      answer: "{partner}, on {partnerTasks} of our things."
+    },
     { id: "own", on: true, take: 1 },
     {
       id: "months", on: true, quiz: true,
@@ -132,6 +138,11 @@ window.WRAPPED_COPY = {
       share: "You were on {roleTasks} of the {allTasks} things I did for this. Thank you."
     },
     {
+      // Only for people who have a "thanks" of their own under "people" below.
+      id: "thanks", on: true,
+      headline: "Thank you, {name}"
+    },
+    {
       id: "list", on: true,
       headline: "All our work",
       body: "Everything we worked on, in order."
@@ -150,8 +161,119 @@ window.WRAPPED_COPY = {
   // The questions made for one person. "task" is the id, in data/tasks.js, of the work it is about.
   // Add, remove or reword any of them. "right" must match one of the options exactly.
   // The page mixes the options up, except for numbers, which stay in order.
+  // "thanks" is a screen of its own near the end. It is for the two from my own team. {tasks} is how many things we did.
   // "note" is optional: write a few words for that person and they appear on the last screen.
   people: {
+    "anchal": {
+      thanks: "You were on my team, and we did {tasks} things together. That is more than I did with anyone else. I could not have done this year without you.",
+      note: "",
+      questions: [
+        {
+          task: "t-lead-requalification-restriction",
+          ask: "After how many days did a lead go back for requalification, Anchal?",
+          options: ["10 days", "15 days", "20 days", "30 days"],
+          right: "20 days",
+          answer: "We made some new rules for it in August."
+        },
+        {
+          task: "t-site-visit-recording-fixes",
+          ask: "Site visits needed a geo-tagged photo and an OTP. Then what?",
+          options: ["Either one was enough", "Only the photo", "Only the OTP", "Only a signature"],
+          right: "Either one was enough",
+          answer: "We fixed that in October."
+        },
+        {
+          task: "t-no-marking-as-lost-once-the-po-is-signed",
+          ask: "After which step could a project no longer be marked as lost?",
+          options: ["PO signed", "Proposal shared", "Site survey done", "Advance paid"],
+          right: "PO signed",
+          answer: "One of the first things we did together."
+        },
+        {
+          task: "t-mask-lead-source-for-the-sales-team",
+          ask: "We hid the lead source from sales. Which one could they still see?",
+          options: ["Referral", "Google Ads", "Website", "Meta"],
+          right: "Referral",
+          answer: "Everything but referrals was hidden."
+        },
+        {
+          task: "t-reliance-insurance-integration",
+          ask: "Which company did we integrate for insurance?",
+          options: ["Reliance", "Tata AIG", "ICICI Lombard", "HDFC Ergo"],
+          right: "Reliance",
+          answer: "That was in July."
+        },
+        {
+          task: "t-cancellation-approvals-one-level-below-smh",
+          ask: "Cancellation approvals went one level below whom?",
+          options: ["SMH", "TCH", "AGM", "TC2"],
+          right: "SMH",
+          answer: "That was in October."
+        },
+        {
+          task: "t-google-ads-lead-source-integration",
+          ask: "Which lead source did we connect in October?",
+          options: ["Google Ads", "Meta", "JustDial", "LinkedIn"],
+          right: "Google Ads",
+          answer: "Google Ads leads started coming in."
+        }
+      ]
+    },
+    "divyanshu": {
+      thanks: "You were on my team, and we did {tasks} things together. Proposals, showcase homes, exports, design: you helped me with all of it. I could not have done this year without you.",
+      note: "",
+      questions: [
+        {
+          task: "t-referral-details-in-the-qc-form",
+          ask: "Who got to add referral leads in the QC form, Divyanshu?",
+          options: ["The site engineer", "The SM", "The TC", "The designer"],
+          right: "The site engineer",
+          answer: "Right there at the site, from June."
+        },
+        {
+          task: "t-leads-export-beyond-30-days",
+          ask: "The leads export used to stop at 30 days. What did we take it to?",
+          options: ["45 days", "60 days", "90 days", "180 days"],
+          right: "90 days",
+          answer: "Three times as long."
+        },
+        {
+          task: "t-remove-payment-qr-codes-from-the-po",
+          ask: "What did we take out of the PO in December?",
+          options: ["Payment QR codes", "The watermark", "The lender consent clause", "The warranty page"],
+          right: "Payment QR codes",
+          answer: "One of our last ones."
+        },
+        {
+          task: "t-showcase-homes-added-by-tch",
+          ask: "Who got to add showcase homes in September?",
+          options: ["TCH", "TC2", "SMH", "AGM"],
+          right: "TCH",
+          answer: "The TCH could add them too."
+        },
+        {
+          task: "t-sprinkler-warranty-in-po-proposal-and-dpr",
+          ask: "The sprinkler warranty went into the PO, the proposal and what else?",
+          options: ["DPR", "TFR", "WCR", "BOM"],
+          right: "DPR",
+          answer: "All three, in December."
+        },
+        {
+          task: "t-inverter-changes-in-the-pre-configured-bom",
+          ask: "What replaced the Freyr inverter in the 5 kW single-phase BOM?",
+          options: ["Polycab", "Growatt", "Havells", "Sungrow"],
+          right: "Polycab",
+          answer: "That was in November."
+        },
+        {
+          task: "t-decentro-integration-phase-2-penny-drop",
+          ask: "What was phase 2 of the Decentro integration?",
+          options: ["Penny drop", "PAN validation", "Credit score check", "Name match"],
+          right: "Penny drop",
+          answer: "The bank account check."
+        }
+      ]
+    },
     "aditya": {
       note: "",
       questions: [
@@ -447,6 +569,7 @@ window.WRAPPED_COPY = {
     headline: "This wouldn’t be possible without you",
     body: "Thank you, guys.",
     you: "And you especially, {name}.",
+    team: "And you especially, {name}, for being on my team.",
     above: "Let’s stay in touch",
     links: [
       { label: "LinkedIn", url: "https://www.linkedin.com/in/rahul-c-v-63ba8a234/" },
