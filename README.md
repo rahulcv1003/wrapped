@@ -5,6 +5,7 @@ A look back at our year together: https://rahulcv1003.github.io/wrapped/
 | To change | Edit |
 |---|---|
 | One person’s questions | `content/copy.js`, under `people` |
+| The thank you to Anchal and Divyanshu | `content/copy.js`, `thanks` under their names |
 | Any wording, the order of screens, the last screen and its links | `content/copy.js` |
 | Who is in it, or how a name is written | `data/cast.js` |
 | Colours, sizes and speed | `assets/tokens.css` |
